@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="サンタに電話">
 <meta name="theme-color" content="#0b1530">
-<title>サンタさんに電話 v3</title>
+<title>サンタさんに電話 v4</title>
 <meta name="claude:search" content="子どもがサンタクロースと音声で会話できる、スマホの通話画面風のウェブアプリ。親が子どもの名前と困っていることを入力して発信すると、呼び出し音のあと、サンタさんが名前を呼んで話しかけ、子どもとやくそくを交わす。夜空と雪の通話画面。クリスマス、サンタ電話、しつけ。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
@@ -52,7 +52,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 <main id="setup">
   <div class="sh">
     <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#santa"/></svg>
-    <div><h1>サンタさんに電話</h1><p>おうちの人が入力してから、子どもに渡してください（v3）</p></div>
+    <div><h1>サンタさんに電話</h1><p>おうちの人が入力してから、子どもに渡してください（v4）</p></div>
   </div>
   <form class="card" id="form">
     <div class="f">
@@ -143,7 +143,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 </style>
 <section id="call" hidden aria-live="polite">
   <div class="snow"></div>
-  <div class="who"><h2>サンタクロース</h2><p id="status">呼び出し中…</p></div>
+  <div class="who"><h2>サンタクロース</h2><p id="status">呼び出し中…</p><p id="vmode" style="font-size:12px;opacity:.75;margin-top:2px"></p></div>
   <div class="av"><svg viewBox="0 0 100 100" aria-label="サンタクロース"><use href="#santa"/></svg></div>
   <div class="cap" id="cap"></div>
   <div class="mic" id="micbox">
@@ -204,8 +204,9 @@ FIELDS.forEach(k=>{if(saved[k]!=null&&k!=="voice")$("#"+k).value=saved[k]});
 function loadVoices(){
   try{voices=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang))}catch(e){voices=[]}
   if(!voices.length){$("#voice").innerHTML='<option value="">日本語の声（標準）</option>';return}
-  const male=/otoya|hattori|ichiro|keita|male|男/i;
-  voices.sort((a,b)=>(male.test(b.name)?1:0)-(male.test(a.name)?1:0));
+  const male=/otoya|hattori|ichiro|keita|male|男/i,robo=/eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
+  const sc=v=>(male.test(v.name)?2:0)-(robo.test(v.name)?3:0)+(/premium|enhanced|拡張|高品質/i.test(v.name)?1:0);
+  voices.sort((a,b)=>sc(b)-sc(a));
   $("#voice").innerHTML=voices.map((v,i)=>`<option value="${i}">${v.name.replace(/[<>&"]/g,"")}</option>`).join("");
   const i=voices.findIndex(v=>v.name===saved.voiceName);if(i>=0)$("#voice").value=i;
 }
@@ -327,7 +328,7 @@ async function say(raw,audio){
   listen();
 }
 /* ---- Gemini TTS（自然な声） ---- */
-const STYLE="陽気でやさしい、北欧に住むおじいさんのサンタクロース。低くて太い声で、ゆっくり、ゆったり、あたたかく、子どもに話しかけるように";
+const STYLE="75歳くらいの、陽気でやさしいおじいさんのサンタクロース。少ししわがれた、低くて太いおじいさんの声。ゆっくり、ゆったり、ときどき笑いながら、孫に話しかけるように、あたたかく";
 let ttsWay=null,lastErr="";
 function b64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
 function findAudio(o){if(!o||typeof o!=="object")return null;
@@ -362,6 +363,7 @@ async function voiceOf(text){
 let src=null;
 async function speak(text,buf){
   buf=await buf;
+  $("#vmode").textContent=buf?"AIの声":"端末の声（"+(lastErr||"AIの声なし")+"）";
   if(buf){outMode();const c=ctx();return new Promise(res=>{try{src=c.createBufferSource();src.buffer=buf;src.connect(c.destination);src.onended=()=>{src=null;res()};src.start()}catch(e){res()}})}
   return devSpeak(text);
 }
