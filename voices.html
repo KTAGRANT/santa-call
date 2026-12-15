@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>サンタの声 聴きくらべ</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1530;--card:#13244d;--ink:#eef2fb;--mute:#9fb0dd;--red:#d7263d;--green:#1fae5b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Maru Gothic",sans-serif;padding:max(20px,env(safe-area-inset-top)) 16px 48px}
+main{max-width:620px;margin:0 auto}
+h1{font-size:26px;margin:0 0 4px;font-weight:900}
+p{margin:0 0 14px;color:var(--mute);font-size:14px}
+input,select,textarea{width:100%;min-height:46px;border-radius:12px;border:1px solid #2c3e70;background:#0f1d40;color:var(--ink);padding:10px 12px;font:inherit;font-size:16px}
+textarea{min-height:70px}
+label{display:block;font-weight:700;margin:14px 0 6px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid #2c3e70;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+h2{font-size:18px;margin:26px 0 8px}
+.list{display:grid;gap:8px}
+.v{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:10px 12px}
+.v button{width:52px;height:52px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:20px;cursor:pointer}
+.v button.busy{background:#ffb400}.v button.on{background:var(--green);color:#fff}
+.v b{display:block}.v small{color:var(--mute);font-size:13px}
+.v .st{display:block;font-size:12px;color:#ffb400}
+</style>
+</head>
+<body>
+<main>
+<h1>サンタの声 聴きくらべ</h1>
+<p>同じせりふを、いろいろな声と話し方で聴きくらべられます。▶を押すと、その場で声を作って再生します（1つ数秒かかります）。一度作った声は、もう一度押すとすぐ流れます。</p>
+
+<label for="key">Gemini APIキー</label>
+<input id="key" type="text" placeholder="AIza…" autocomplete="off" autocapitalize="off" spellcheck="false">
+
+<label for="line">せりふ</label>
+<textarea id="line">ほっほっほ、もしもし。サンタクロースじゃよ。はるとくん、さいきん はみがき、がんばっておるかな？</textarea>
+
+<label>話し方の指示</label>
+<div class="seg" id="styles"></div>
+
+<h2>AIの声（Gemini）</h2>
+<div class="list" id="ai"></div>
+
+<h2>iPhoneの声（比較用）</h2>
+<div class="list" id="dev"></div>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const STYLES=[
+ ["おじいさん",  "75歳くらいの、陽気でやさしいおじいさんのサンタクロース。少ししわがれた、低くて太いおじいさんの声。ゆっくり、ゆったり、ときどき笑いながら、孫に話しかけるように、あたたかく"],
+ ["しわがれ強め","80歳くらいのおじいさん。かすれて、しわがれた、低い声。とてもゆっくり、のんびり、息まじりに、やさしく話す"],
+ ["陽気な大男",  "大きなおなかの、陽気で豪快なサンタクロース。お腹から出る低くて太い声。ほっほっほと大きく笑い、明るく元気に話す"],
+ ["指示なし",""]
+];
+const VOICES=[
+ ["Algenib","しゃがれ声（Gravelly）"],["Gacrux","成熟した大人（Mature）"],["Charon","落ち着いた語り（Informative）"],
+ ["Orus","しっかり（Firm）"],["Sulafat","あたたかい（Warm）"],["Iapetus","はっきり（Clear）"],
+ ["Enceladus","息まじり（Breathy）"],["Sadaltager","知的（Knowledgeable）"],["Schedar","おだやか（Even）"],
+ ["Umbriel","のんびり（Easy-going）"],["Alnilam","かたい（Firm）"],["Rasalgethi","説明調（Informative）"]
+];
+let style=0,ac=null,cur=null,way=null;
+const cache=new Map();
+try{const s=JSON.parse(localStorage.getItem("santa-call")||"{}");if(s.key)$("#key").value=s.key}catch(e){}
+$("#key").addEventListener("change",()=>{try{const s=JSON.parse(localStorage.getItem("santa-call")||"{}");s.key=$("#key").value.trim();localStorage.setItem("santa-call",JSON.stringify(s))}catch(e){}});
+
+$("#styles").innerHTML=STYLES.map((s,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===0}">${s[0]}</button>`).join("");
+$("#styles").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;style=+b.dataset.i;document.querySelectorAll("#styles button").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+
+$("#ai").innerHTML=VOICES.map(v=>`<div class="v"><button type="button" data-v="${v[0]}" aria-label="${v[0]}を再生">▶</button><div><b>${v[0]}</b><small>${v[1]}</small><span class="st"></span></div></div>`).join("");
+
+function ctx(){if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==="suspended")ac.resume();try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(e){}return ac}
+function stop(){try{cur&&cur.stop()}catch(e){}try{speechSynthesis.cancel()}catch(e){}document.querySelectorAll(".v button.on").forEach(b=>{b.classList.remove("on");b.textContent="▶"})}
+function b64(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+function findAudio(o){if(!o||typeof o!=="object")return null;if(typeof o.data==="string"&&o.data.length>1000)return o.data;for(const k in o){const r=findAudio(o[k]);if(r)return r}return null}
+async function toBuffer(u){const c=ctx();
+  if(u[0]===82&&u[1]===73&&u[2]===70&&u[3]===70){try{return await c.decodeAudioData(u.buffer.slice(0))}catch(e){u=u.subarray(44)}}
+  const n=u.length>>1,dv=new DataView(u.buffer,u.byteOffset,n*2),b=c.createBuffer(1,n,24000),ch=b.getChannelData(0);
+  for(let i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;return b}
+let err="";
+async function post(path,body,key){
+  try{const r=await fetch("https://generativelanguage.googleapis.com/v1beta/"+path,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body)});
+    if(!r.ok){let m="";try{m=(await r.json()).error?.message||""}catch(e){}err=`エラー ${r.status}：${m.slice(0,120)}`;return null}
+    const d=findAudio(await r.json());if(!d)err="音声が返ってきませんでした";return d}
+  catch(e){err="通信できません";return null}}
+const WAYS=[
+ {m:"gemini-3.8-flash-tts",go:(t,v,st,k)=>post("interactions",{model:"gemini-3.8-flash-tts",input:[{type:"user_input",content:[{type:"text",text:t,annotations:st?[{type:"speech_metadata",style:st}]:[]}]}],response_format:{type:"audio"},generation_config:{speech_config:[{voice:v}]}},k)},
+ ...["gemini-3.1-flash-tts-preview","gemini-2.5-flash-preview-tts"].map(m=>({m,go:(t,v,st,k)=>post(`models/${m}:generateContent`,{contents:[{parts:[{text:st?`${st}の声で、次のせりふをそのまま読んでください：\n${t}`:t}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:v}}}}},k)}))
+];
+function play(buf,btn){stop();const c=ctx();cur=c.createBufferSource();cur.buffer=buf;cur.connect(c.destination);btn.classList.add("on");btn.textContent="■";cur.onended=()=>{btn.classList.remove("on");btn.textContent="▶"};cur.start()}
+
+$("#ai").addEventListener("click",async e=>{
+  const btn=e.target.closest("button");if(!btn)return;ctx();
+  if(btn.classList.contains("on")){stop();return}
+  const st=btn.parentElement.querySelector(".st"),key=$("#key").value.trim(),text=$("#line").value.trim(),v=btn.dataset.v;
+  if(!key){st.textContent="キーを入れてください";return}
+  const id=[v,style,text].join("|");
+  if(cache.has(id)){st.textContent=cache.get(id).label;play(cache.get(id).buf,btn);return}
+  btn.classList.add("busy");btn.textContent="…";st.textContent="声を作っています…";err="";
+  let d=null,used=null;
+  for(const w of (way?[way]:WAYS)){d=await w.go(text,v,STYLES[style][1],key);if(d){way=w;used=w.m;break}}
+  btn.classList.remove("busy");btn.textContent="▶";
+  if(!d){st.textContent="✕ "+err;return}
+  try{const buf=await toBuffer(b64(d));const label=`「${STYLES[style][0]}」で再生（${used}）`;cache.set(id,{buf,label});st.textContent=label;play(buf,btn)}
+  catch(x){st.textContent="✕ 再生できませんでした："+x.message}
+});
+
+function devList(){
+  let vs=[];try{vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang))}catch(e){}
+  $("#dev").innerHTML=vs.length?vs.map((v,i)=>`<div class="v"><button type="button" data-i="${i}" aria-label="再生">▶</button><div><b>${v.name.replace(/[<>&"]/g,"")}</b><small>声の高さ ややひくい</small></div></div>`).join(""):"<p>日本語の声が見つかりません</p>";
+  $("#dev").onclick=e=>{const b=e.target.closest("button");if(!b)return;stop();ctx();try{if(navigator.audioSession)navigator.audioSession.type="playback"}catch(x){}
+    const u=new SpeechSynthesisUtterance($("#line").value);u.lang="ja-JP";u.voice=vs[+b.dataset.i];u.pitch=.7;u.rate=.92;speechSynthesis.speak(u)};
+}
+devList();try{speechSynthesis.onvoiceschanged=devList}catch(e){}
+}
+</script>
+</body>
+</html>
