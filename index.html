@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="サンタに電話">
 <meta name="theme-color" content="#0b1530">
-<title>サンタさんに電話 v4</title>
+<title>サンタさんに電話 v5</title>
 <meta name="claude:search" content="子どもがサンタクロースと音声で会話できる、スマホの通話画面風のウェブアプリ。親が子どもの名前と困っていることを入力して発信すると、呼び出し音のあと、サンタさんが名前を呼んで話しかけ、子どもとやくそくを交わす。夜空と雪の通話画面。クリスマス、サンタ電話、しつけ。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
@@ -52,7 +52,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
 <main id="setup">
   <div class="sh">
     <svg viewBox="0 0 100 100" aria-hidden="true"><use href="#santa"/></svg>
-    <div><h1>サンタさんに電話</h1><p>おうちの人が入力してから、子どもに渡してください（v4）</p></div>
+    <div><h1>サンタさんに電話</h1><p>おうちの人が入力してから、子どもに渡してください（v5）</p></div>
   </div>
   <form class="card" id="form">
     <div class="f">
@@ -84,7 +84,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid 
     <div class="f">
       <span class="lb">サンタさんの声</span>
       <select id="gvoice" aria-label="AIの声">
-        <option value="Algenib">AIの声：しゃがれたおじいさん（おすすめ）</option>
+        <option value="Umbriel">AIの声：のんびりおじいさん（おすすめ）</option>
+        <option value="Algenib">AIの声：しゃがれたおじいさん</option>
         <option value="Gacrux">AIの声：おちついた大人</option>
         <option value="Sulafat">AIの声：あたたかい</option>
         <option value="Charon">AIの声：はっきり</option>
@@ -199,6 +200,7 @@ $("#chips").innerHTML=ISSUES.map((x,i)=>`<button type="button" class="chip" data
 $("#chips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;document.querySelectorAll("#chips .chip").forEach(c=>c.setAttribute("aria-pressed",c===b));S.issue=ISSUES[+b.dataset.i][1];$("#issue").value=""});
 const FIELDS=["name","sfx","age","praise","gift","key","gvoice","voice","pitch"];
 let saved={};try{saved=JSON.parse(localStorage.getItem("santa-call")||"{}")}catch(e){}
+if(!saved.v5)saved.gvoice="Umbriel";
 FIELDS.forEach(k=>{if(saved[k]!=null&&k!=="voice")$("#"+k).value=saved[k]});
 
 function loadVoices(){
@@ -223,7 +225,7 @@ $("#test").addEventListener("click",async e=>{const b=e.currentTarget;["voice","
 $("#form").addEventListener("submit",e=>{
   e.preventDefault();
   const v={};FIELDS.forEach(k=>v[k]=$("#"+k).value.trim());
-  const vo=voices[+v.voice];v.voiceName=vo?vo.name:"";
+  const vo=voices[+v.voice];v.voiceName=vo?vo.name:"";v.v5=true;
   try{localStorage.setItem("santa-call",JSON.stringify(v))}catch(e){}
   Object.assign(S,v);if($("#issue").value.trim())S.issue=$("#issue").value.trim();
   unlock();startCall();
@@ -357,7 +359,7 @@ async function voiceOf(text){
   if(S.gvoice==="device"){lastErr="「端末の声」が選ばれています";return null}
   if(!text)return null;
   const list=ttsWay?[ttsWay]:WAYS;
-  for(const w of list){const d=await w.go(text,S.gvoice||"Algenib");if(d){ttsWay=w;try{return await toBuffer(b64(d))}catch(e){lastErr="音声の読み込みに失敗："+e.message;return null}}}
+  for(const w of list){const d=await w.go(text,S.gvoice||"Umbriel");if(d){ttsWay=w;try{return await toBuffer(b64(d))}catch(e){lastErr="音声の読み込みに失敗："+e.message;return null}}}
   return null;
 }
 let src=null;
